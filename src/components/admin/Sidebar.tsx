@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
@@ -28,6 +28,7 @@ import {
   ChevronDown,
   BarChart2,
   CircleUser,
+  Loader2,
 } from "lucide-react";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -114,6 +115,22 @@ const menuGroups: MenuGroup[] = [
   },
 ];
 
+// ── Pending indicator ─────────────────────────────────────────────────────────
+function LinkPendingSpinner() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <Loader2
+      size={13}
+      style={{
+        color: "var(--gold)",
+        flexShrink: 0,
+        animation: "adm-nav-spin 0.7s linear infinite",
+      }}
+    />
+  );
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function AdminSidebar({ open, onClose, outstandingSwapCount }: { open: boolean; onClose: () => void; outstandingSwapCount?: number }) {
   const pathname     = usePathname();
@@ -137,6 +154,7 @@ export default function AdminSidebar({ open, onClose, outstandingSwapCount }: { 
 
   return (
     <aside className={`adm-sidebar${open ? " open" : ""}`}>
+      <style>{`@keyframes adm-nav-spin { to { transform: rotate(360deg); } }`}</style>
       {/* Logo */}
       <Link href="/" style={{
         padding: "24px 20px",
@@ -229,6 +247,7 @@ export default function AdminSidebar({ open, onClose, outstandingSwapCount }: { 
                             }}>
                               <SubIcon size={14} />
                               <span style={{ flex: 1 }}>{sub.label}</span>
+                              <LinkPendingSpinner />
                               {sub.label === "Outstanding Swaps" && outstandingSwapCount != null && outstandingSwapCount > 0 && (
                                 <span style={{
                                   fontSize: 10, fontWeight: 700, lineHeight: 1,
@@ -261,7 +280,8 @@ export default function AdminSidebar({ open, onClose, outstandingSwapCount }: { 
                   textDecoration: "none", transition: "all 0.2s",
                 }}>
                   <Icon size={16} />
-                  {item.label}
+                  <span style={{ flex: 1 }}>{item.label}</span>
+                  <LinkPendingSpinner />
                 </Link>
               );
             })}

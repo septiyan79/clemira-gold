@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import Pagination from "@/components/admin/Pagination";
 import SalesFilters from "./SalesFilters";
+import ConfirmPaymentCell from "./ConfirmPaymentCell";
 
 export const dynamic = "force-dynamic";
 
@@ -247,21 +248,20 @@ export default async function SalesPage({
                                 fontSize: 12,
                                 fontWeight: 600,
                                 textDecoration: "none",
+                                display: "block",
                               }}
                             >
                               {tx.invoiceNo}
                             </a>
                           ) : (
-                            <span style={{ color: "#3A342A", fontFamily: "monospace", fontSize: 11 }}>—</span>
+                            <span style={{ color: "#3A342A", fontFamily: "monospace", fontSize: 11, display: "block" }}>—</span>
                           )}
-                          {tx.status === "paid" && tx.receiptNo && (
-                            <a
-                              href={`/admin/invoices/receipts/${tx.id}`}
-                              style={{ display: "block", marginTop: 4, color: "#4CAF50", fontSize: 11, fontFamily: "monospace", textDecoration: "none" }}
-                            >
-                              {tx.receiptNo}
-                            </a>
-                          )}
+                          <ConfirmPaymentCell
+                            transactionId={tx.id}
+                            invoiceNo={tx.invoiceNo}
+                            status={tx.status}
+                            receiptNo={tx.receiptNo}
+                          />
                         </td>
                         <td style={tdStyle}>
                           {tx.status === "paid" ? (
