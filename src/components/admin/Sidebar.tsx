@@ -20,8 +20,6 @@ import {
   Receipt,
   FilePlus2,
   ShoppingBag,
-  PackageCheck,
-  ArrowRightLeft,
   AlertTriangle,
   Users,
   UserCog,
@@ -85,11 +83,9 @@ const menuGroups: MenuGroup[] = [
         icon: FilePlus2,
         label: "Catat Transaksi",
         submenu: [
-          { href: "/admin/transactions/new?tab=beli",       icon: ShoppingBag,    label: "Beli Stok"         },
-          { href: "/admin/transactions/new?tab=jual",       icon: Receipt,        label: "Jual Stok"         },
-          { href: "/admin/transactions/new?tab=konsinyasi", icon: PackageCheck,   label: "Konsinyasi"        },
-          { href: "/admin/transactions/new?tab=swap",       icon: ArrowRightLeft, label: "Swap"              },
-          { href: "/admin/transactions/outstanding-swaps",  icon: AlertTriangle,  label: "Outstanding Swaps" },
+          { href: "/admin/transactions/new?tab=beli",       icon: ShoppingBag,   label: "Beli Stok"         },
+          { href: "/admin/transactions/new?tab=jual",       icon: Receipt,       label: "Order Penjualan"   },
+          { href: "/admin/transactions/outstanding-swaps",  icon: AlertTriangle, label: "Outstanding Swaps" },
         ],
       },
     ],
@@ -233,8 +229,14 @@ export default function AdminSidebar({ open, onClose, outstandingSwapCount }: { 
                         {item.submenu.map(sub => {
                           const SubIcon              = sub.icon;
                           const [subPath, subQuery]  = sub.href.split("?");
-                          const isActive             = subQuery
-                            ? pathname === subPath && new URLSearchParams(subQuery).get("tab") === searchParams.get("tab")
+                          const currentTab           = searchParams.get("tab");
+                          const subTab               = subQuery ? new URLSearchParams(subQuery).get("tab") : null;
+                          const isActive             = subTab
+                            ? pathname === subPath && (
+                                subTab === "beli"
+                                  ? currentTab === "beli" || !currentTab
+                                  : !!currentTab && currentTab !== "beli"
+                              )
                             : pathname === subPath;
                           return (
                             <Link key={sub.href} href={sub.href} style={{

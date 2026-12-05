@@ -29,12 +29,93 @@ type SwapEventOption = {
   };
 };
 
-// ─── Constants ───────────────────────────────────────────────────────────────
+type OrderOwnStockLine = {
+  _key: number;
+  mode: "own_stock";
+  unitId: string;
+  search: string;
+  sellPrice: string;
+};
+
+type OrderConsignmentLine = {
+  _key: number;
+  mode: "consignment";
+  supplierId: string;
+  productId: string;
+  serialNumber: string;
+  certCode: string;
+  mintYear: string;
+  cogs: string;
+  sellPrice: string;
+};
+
+type OrderSwapLine = {
+  _key: number;
+  mode: "swap";
+  unitId: string;
+  search: string;
+  sellPrice: string;
+  replacementCost: string;
+  supplierId: string;
+  recordNow: boolean;
+  repSupplierId: string;
+  repProductId: string;
+  repOwnerId: string;
+  repSerialNumber: string;
+  repCertCode: string;
+  repMintYear: string;
+  repUnitPrice: string;
+};
+
+type OrderLine = OrderOwnStockLine | OrderConsignmentLine | OrderSwapLine;
+
+// ─── Constants & Factories ────────────────────────────────────────────────────
 let _k = 0;
+const nextKey = () => ++_k;
+
 const makeUnit = (): PurchUnit => ({
-  _key: ++_k, productId: "", ownerId: "", serialNumber: "", certCode: "",
+  _key: nextKey(), productId: "", ownerId: "", serialNumber: "", certCode: "",
   mintYear: "", unitPrice: "", swapEventId: "",
 });
+
+const makeOwnStockLine = (): OrderOwnStockLine => ({
+  _key: nextKey(),
+  mode: "own_stock",
+  unitId: "",
+  search: "",
+  sellPrice: "",
+});
+
+const makeConsignmentLine = (supplierId = ""): OrderConsignmentLine => ({
+  _key: nextKey(),
+  mode: "consignment",
+  supplierId,
+  productId: "",
+  serialNumber: "",
+  certCode: "",
+  mintYear: "",
+  cogs: "",
+  sellPrice: "",
+});
+
+const makeSwapLine = (): OrderSwapLine => ({
+  _key: nextKey(),
+  mode: "swap",
+  unitId: "",
+  search: "",
+  sellPrice: "",
+  replacementCost: "",
+  supplierId: "",
+  recordNow: false,
+  repSupplierId: "",
+  repProductId: "",
+  repOwnerId: "",
+  repSerialNumber: "",
+  repCertCode: "",
+  repMintYear: "",
+  repUnitPrice: "",
+});
+
 const TODAY = new Date().toISOString().slice(0, 10);
 
 // ─── Shared Styles ────────────────────────────────────────────────────────────
@@ -54,6 +135,12 @@ const S = {
     borderRadius: 12, padding: "20px",
   } as React.CSSProperties,
   row: { display: "grid", gap: 14 } as React.CSSProperties,
+};
+
+const MODE_BADGE: Record<OrderLine["mode"], { label: string; color: string; bg: string; border: string }> = {
+  own_stock:   { label: "Stok",       color: "#C9A84C", bg: "rgba(201,168,76,.12)",  border: "rgba(201,168,76,.3)"  },
+  consignment: { label: "Konsinyasi", color: "#64B5F6", bg: "rgba(100,181,246,.12)", border: "rgba(100,181,246,.3)" },
+  swap:        { label: "Swap",       color: "#CE93D8", bg: "rgba(206,147,216,.12)", border: "rgba(206,147,216,.3)" },
 };
 
 // ─── Small Components ─────────────────────────────────────────────────────────
@@ -112,9 +199,7 @@ function QuickAdd({ type, role, onCreated }: {
 
   // Debounced search
   useEffect(() => {
-    if (type !== "counterparty" || !open || !query.trim()) {
-      setResults([]); return;
-    }
+    if (type !== "counterparty" || !open || !query.trim()) return;
     const timer = setTimeout(async () => {
       setSearching(true);
       try {
@@ -127,10 +212,8 @@ function QuickAdd({ type, role, onCreated }: {
 
   async function handleSelectExisting(cp: CPResult) {
     if (!role || cp.type.includes(role)) {
-      // Already has the role — just pick them
       onCreated(cp.id, cp.name); reset(); return;
     }
-    // Need to add role via PATCH
     setSaving(true);
     const res = await fetch(`/api/stock/counterparties/${cp.id}`, {
       method: "PATCH",
@@ -186,7 +269,6 @@ function QuickAdd({ type, role, onCreated }: {
   if (type === "owner") return (
     <div style={overlay} onMouseDown={e => { if (e.target === e.currentTarget) reset(); }}>
       <div style={modalCard}>
-        {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
           <h3 className="fd" style={{ margin: 0, fontSize: "1.15rem", fontWeight: 400, color: "var(--text)" }}>
             {modalTitle}
@@ -207,8 +289,8 @@ function QuickAdd({ type, role, onCreated }: {
             <label style={S.lbl}>Tipe</label>
             <select value={ownerType} onChange={e => setOwnerType(e.target.value as "entity" | "personal")}
               style={{ ...S.inp, cursor: "pointer" }}>
-              <option value="personal">Personal</option>
-              <option value="entity">Entitas / Toko</option>
+              <option value="personal" style={{ background: "#1A1612", color: "#EDE8DE" }}>Personal</option>
+              <option value="entity" style={{ background: "#1A1612", color: "#EDE8DE" }}>Entitas / Toko</option>
             </select>
           </div>
         </div>
@@ -240,7 +322,6 @@ function QuickAdd({ type, role, onCreated }: {
   return (
     <div style={overlay} onMouseDown={e => { if (e.target === e.currentTarget) reset(); }}>
       <div style={modalCard}>
-        {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <h3 className="fd" style={{ margin: 0, fontSize: "1.15rem", fontWeight: 400, color: "var(--text)" }}>
             {modalTitle}
@@ -251,20 +332,22 @@ function QuickAdd({ type, role, onCreated }: {
           </button>
         </div>
 
-        {/* Search input */}
         <div>
           <label style={S.lbl}>Cari atau ketik nama baru</label>
           <input
             autoFocus
             placeholder={`Nama ${role === "buyer" ? "pembeli" : "supplier"}…`}
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => {
+              const v = e.target.value;
+              setQuery(v);
+              if (!v.trim()) setResults([]);
+            }}
             onKeyDown={e => e.key === "Escape" && reset()}
             style={S.inp}
           />
         </div>
 
-        {/* Results */}
         {query.trim() && (
           <div style={{
             marginTop: 10,
@@ -320,7 +403,6 @@ function QuickAdd({ type, role, onCreated }: {
               </div>
             )}
 
-            {/* Create new row */}
             <div
               onMouseDown={e => { e.preventDefault(); if (!saving) handleCreateNew(); }}
               style={{
@@ -337,7 +419,7 @@ function QuickAdd({ type, role, onCreated }: {
               <span style={{ color: "var(--gold)", fontSize: 18, lineHeight: 1 }}>+</span>
               <div>
                 <span style={{ fontSize: 14, color: "#EDE8DE" }}>Buat baru </span>
-                <b style={{ fontSize: 14, color: "var(--gold)" }}>"{query.trim()}"</b>
+                <b style={{ fontSize: 14, color: "var(--gold)" }}>&ldquo;{query.trim()}&rdquo;</b>
                 {role && <span style={{ fontSize: 13, color: "#7A6E5F" }}> sebagai {role}</span>}
               </div>
             </div>
@@ -375,7 +457,6 @@ function QuickAddProduct({ onCreated }: {
   const [saving,  setSaving]  = useState(false);
   const [err,     setErr]     = useState("");
 
-  // Create form state
   const [cSku,    setCsku]    = useState("");
   const [cName,   setCname]   = useState("");
   const [cBrand,  setCbrand]  = useState("");
@@ -443,7 +524,6 @@ function QuickAddProduct({ onCreated }: {
   return (
     <div style={overlay} onMouseDown={e => { if (e.target === e.currentTarget) reset(); }}>
       <div style={modalCard}>
-        {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <h3 className="fd" style={{ margin: 0, fontSize: "1.15rem", fontWeight: 400, color: "var(--text)" }}>
             Produk Baru
@@ -454,59 +534,58 @@ function QuickAddProduct({ onCreated }: {
           </button>
         </div>
 
-        {/* Create form */}
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 12 }}>
-              <div>
-                <label style={S.lbl}>SKU *</label>
-                <input autoFocus value={cSku} onChange={e => setCsku(e.target.value)} placeholder="LM-ANTAM-1GR" style={miniInp} />
-              </div>
-              <div>
-                <label style={S.lbl}>Nama *</label>
-                <input value={cName} onChange={e => setCname(e.target.value)} placeholder="LM Antam 1gr Regular" style={miniInp} />
-              </div>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
-              <div>
-                <label style={S.lbl}>Brand</label>
-                <input value={cBrand} onChange={e => setCbrand(e.target.value)} placeholder="antam" list="qap-brand" style={miniInp} />
-                <datalist id="qap-brand"><option value="antam"/><option value="ubs"/><option value="galeri24"/></datalist>
-              </div>
-              <div>
-                <label style={S.lbl}>Gramasi (gr) *</label>
-                <input type="number" step="0.001" min="0.001" value={cGram} onChange={e => setCgram(e.target.value)} placeholder="1" list="qap-gram" style={miniInp} />
-                <datalist id="qap-gram">
-                  {[0.5,1,2,3,5,10,25,50,100].map(g => <option key={g} value={g}/>)}
-                </datalist>
-              </div>
-              <div>
-                <label style={S.lbl}>Purity</label>
-                <input value={cPurity} onChange={e => setCpurity(e.target.value)} placeholder="999.9" style={miniInp} />
-              </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 12 }}>
+            <div>
+              <label style={S.lbl}>SKU *</label>
+              <input autoFocus value={cSku} onChange={e => setCsku(e.target.value)} placeholder="LM-ANTAM-1GR" style={miniInp} />
             </div>
             <div>
-              <label style={S.lbl}>Series</label>
-              <input value={cSeries} onChange={e => setCseries(e.target.value)} placeholder="regular" list="qap-series" style={miniInp} />
-              <datalist id="qap-series"><option value="regular"/><option value="gift"/><option value="batik"/></datalist>
-            </div>
-
-            {err && (
-              <div style={{ fontSize: 13, color: "#EF5350", background: "rgba(239,83,80,.08)", border: "1px solid rgba(239,83,80,.2)", borderRadius: 6, padding: "10px 14px" }}>
-                {err}
-              </div>
-            )}
-
-            <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
-              <button type="button" onClick={handleCreate} disabled={saving}
-                style={{ ...btnBase, border: "1px solid rgba(201,168,76,.4)", background: "rgba(201,168,76,.12)", color: "var(--gold)", opacity: saving ? 0.6 : 1 }}>
-                {saving ? "Menyimpan…" : "Simpan Produk"}
-              </button>
-              <button type="button" onClick={reset}
-                style={{ ...btnBase, border: "1px solid rgba(255,255,255,.1)", background: "transparent", color: "#7A6E5F" }}>
-                Batal
-              </button>
+              <label style={S.lbl}>Nama *</label>
+              <input value={cName} onChange={e => setCname(e.target.value)} placeholder="LM Antam 1gr Regular" style={miniInp} />
             </div>
           </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+            <div>
+              <label style={S.lbl}>Brand</label>
+              <input value={cBrand} onChange={e => setCbrand(e.target.value)} placeholder="antam" list="qap-brand" style={miniInp} />
+              <datalist id="qap-brand"><option value="antam"/><option value="ubs"/><option value="galeri24"/></datalist>
+            </div>
+            <div>
+              <label style={S.lbl}>Gramasi (gr) *</label>
+              <input type="number" step="0.001" min="0.001" value={cGram} onChange={e => setCgram(e.target.value)} placeholder="1" list="qap-gram" style={miniInp} />
+              <datalist id="qap-gram">
+                {[0.5,1,2,3,5,10,25,50,100].map(g => <option key={g} value={g}/>)}
+              </datalist>
+            </div>
+            <div>
+              <label style={S.lbl}>Purity</label>
+              <input value={cPurity} onChange={e => setCpurity(e.target.value)} placeholder="999.9" style={miniInp} />
+            </div>
+          </div>
+          <div>
+            <label style={S.lbl}>Series</label>
+            <input value={cSeries} onChange={e => setCseries(e.target.value)} placeholder="regular" list="qap-series" style={miniInp} />
+            <datalist id="qap-series"><option value="regular"/><option value="gift"/><option value="batik"/></datalist>
+          </div>
+
+          {err && (
+            <div style={{ fontSize: 13, color: "#EF5350", background: "rgba(239,83,80,.08)", border: "1px solid rgba(239,83,80,.2)", borderRadius: 6, padding: "10px 14px" }}>
+              {err}
+            </div>
+          )}
+
+          <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
+            <button type="button" onClick={handleCreate} disabled={saving}
+              style={{ ...btnBase, border: "1px solid rgba(201,168,76,.4)", background: "rgba(201,168,76,.12)", color: "var(--gold)", opacity: saving ? 0.6 : 1 }}>
+              {saving ? "Menyimpan…" : "Simpan Produk"}
+            </button>
+            <button type="button" onClick={reset}
+              style={{ ...btnBase, border: "1px solid rgba(255,255,255,.1)", background: "transparent", color: "#7A6E5F" }}>
+              Batal
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -555,13 +634,14 @@ function ErrMsg({ msg }: { msg: string }) {
   );
 }
 
-function SaveBtn({ loading, label = "Simpan Transaksi" }: { loading: boolean; label?: string }) {
+function SaveBtn({ loading, disabled = false, label = "Simpan Transaksi" }: { loading: boolean; disabled?: boolean; label?: string }) {
+  const isDisabled = loading || disabled;
   return (
-    <button type="submit" disabled={loading} style={{
-      height: 42, padding: "0 32px", borderRadius: 8, fontSize: 14, cursor: loading ? "default" : "pointer",
+    <button type="submit" disabled={isDisabled} style={{
+      height: 42, padding: "0 32px", borderRadius: 8, fontSize: 14, cursor: isDisabled ? "not-allowed" : "pointer",
       border: "1px solid rgba(201,168,76,.4)", background: "rgba(201,168,76,.12)",
       color: "var(--gold)", fontFamily: "var(--font-dm-sans), sans-serif",
-      opacity: loading ? 0.6 : 1, transition: "all .2s",
+      opacity: loading ? 0.6 : disabled ? 0.35 : 1, transition: "all .2s",
     }}>
       {loading ? "Menyimpan…" : label}
     </button>
@@ -574,10 +654,128 @@ function MarginPreview({ sell, cogs }: { sell: string; cogs: string }) {
   if (!s && !c) return null;
   const m = s - c;
   return (
-    <div style={{ fontSize: 12, color: "#5A5045", display: "flex", gap: 20, padding: "10px 0 0" }}>
+    <div style={{ fontSize: 12, color: "#5A5045", display: "flex", gap: 20, padding: "6px 0 0" }}>
       <span>COGS: <b style={{ color: "#9A8E7E" }}>{fmt(c)}</b></span>
       <span>Margin: <b style={{ color: m >= 0 ? "#4CAF50" : "#EF5350" }}>{fmt(m)}</b></span>
     </div>
+  );
+}
+
+type ReplaceInfo = {
+  swapId: string;
+  productId: string; productLabel: string;
+  ownerId: string;   ownerName: string;
+  serialNumber: string;
+};
+
+/** Shared autocomplete unit picker for both Stok and Swap cards; hides units already chosen in other cards. */
+function StockUnitCombobox({
+  label,
+  unitId,
+  search,
+  avail,
+  usedUnitIds,
+  unitLabel,
+  onSelect,
+  onClear,
+  onSearchChange,
+}: {
+  label: string;
+  unitId: string;
+  search: string;
+  avail: AvailUnit[];
+  usedUnitIds: Set<string>;
+  unitLabel: (u: AvailUnit) => string;
+  onSelect: (id: string) => void;
+  onClear: () => void;
+  onSearchChange: (val: string) => void;
+}) {
+  const selected = avail.find(u => u.id === unitId);
+  const candidates = avail.filter(u => {
+    if (u.id !== unitId && usedUnitIds.has(u.id)) return false;
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      u.serialNumber?.toLowerCase().includes(q) ||
+      u.product.brand?.toLowerCase().includes(q) ||
+      u.certCode?.toLowerCase().includes(q) ||
+      String(u.product.weightGram).includes(q) ||
+      u.owner?.name.toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <>
+      <F label={label}>
+        {unitId ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ ...S.inp, flex: 1, display: "flex", alignItems: "center", color: "var(--gold)" }}>
+              {selected ? unitLabel(selected) : unitId}
+            </div>
+            <button
+              type="button"
+              onClick={onClear}
+              style={{ flexShrink: 0, background: "none", border: "none", color: "#5A5045", cursor: "pointer", fontSize: 20, lineHeight: 1, padding: "0 4px" }}
+            >
+              ×
+            </button>
+          </div>
+        ) : (
+          <div style={{ position: "relative" }}>
+            <input
+              autoComplete="off"
+              value={search}
+              onChange={e => onSearchChange(e.target.value)}
+              placeholder="Ketik nomor serial, brand, gramasi, pemilik…"
+              style={S.inp}
+            />
+            {search.trim() && (
+              <div style={{
+                position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, zIndex: 10,
+                background: "#1E1A14", border: "1px solid rgba(255,255,255,.1)",
+                borderRadius: 8, overflow: "hidden", maxHeight: 220, overflowY: "auto",
+              }}>
+                {candidates.length === 0 ? (
+                  <div style={{ padding: "12px 14px", fontSize: 13, color: "#5A5045" }}>
+                    Tidak ditemukan / unit sudah dipilih di card lain
+                  </div>
+                ) : candidates.map((u, i) => (
+                  <div
+                    key={u.id}
+                    onMouseDown={e => {
+                      e.preventDefault();
+                      onSelect(u.id);
+                    }}
+                    style={{
+                      padding: "10px 14px", cursor: "pointer", fontSize: 13,
+                      borderBottom: i < candidates.length - 1 ? "1px solid rgba(255,255,255,.05)" : undefined,
+                      background: "rgba(255,255,255,.02)",
+                    }}
+                    onMouseEnter={e => (e.currentTarget.style.background = "rgba(255,255,255,.07)")}
+                    onMouseLeave={e => (e.currentTarget.style.background = "rgba(255,255,255,.02)")}
+                  >
+                    <div style={{ color: "#EDE8DE" }}>{unitLabel(u)}</div>
+                    {u.referencePrice != null && (
+                      <div style={{ fontSize: 11, color: "#5A5045", marginTop: 2 }}>Ref: {fmt(u.referencePrice)}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </F>
+
+      {selected && (
+        <div style={{ background: "rgba(201,168,76,.06)", border: "1px solid rgba(201,168,76,.15)", borderRadius: 8, padding: "8px 14px", fontSize: 12, display: "flex", gap: 16, flexWrap: "wrap" }}>
+          <span style={{ color: "#5A5045" }}>Ref Price: <b style={{ color: "var(--gold)" }}>{fmt(selected.referencePrice ?? 0)}</b></span>
+          {selected.serialNumber && <span style={{ color: "#5A5045" }}>S/N: <b style={{ color: "#9A8E7E" }}>{selected.serialNumber}</b></span>}
+          {selected.certCode     && <span style={{ color: "#5A5045" }}>Cert: <b style={{ color: "#9A8E7E" }}>{selected.certCode}</b></span>}
+          {selected.mintYear     && <span style={{ color: "#5A5045" }}>Tahun: <b style={{ color: "#9A8E7E" }}>{selected.mintYear}</b></span>}
+          <span style={{ color: "#5A5045" }}>Pemilik: <b style={{ color: "#9A8E7E" }}>{selected.owner.name}</b></span>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -585,40 +783,24 @@ function MarginPreview({ sell, cogs }: { sell: string; cogs: string }) {
 export default function TransactionForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const [tab, setTab] = useState<"beli" | "jual" | "konsinyasi" | "swap">(
-    (params.get("tab") ?? "beli") as "beli" | "jual" | "konsinyasi" | "swap"
-  );
 
-  useEffect(() => {
-    const t = params.get("tab");
-    if (t === "beli" || t === "jual" || t === "konsinyasi" || t === "swap") setTab(t);
-  }, [params]);
+  const rawTab = params.get("tab") ?? "beli";
+  const activeTab: "beli" | "order" = rawTab === "beli" ? "beli" : "order";
 
-  type ReplaceInfo = {
-    swapId: string;
-    productId: string; productLabel: string;
-    ownerId: string;   ownerName: string;
-    serialNumber: string;
-  };
-  const [replaceInfo, setReplaceInfo] = useState<ReplaceInfo | null>(null);
-
-  useEffect(() => {
-    const swapId       = params.get("replaceSwapId");
-    const productId    = params.get("productId");
-    const productLabel = params.get("productLabel") ?? "";
-    const ownerId      = params.get("ownerId");
-    const ownerName    = params.get("ownerName") ?? "";
-    const serialNumber = params.get("serialNumber") ?? "";
-    const unitPrice    = params.get("unitPrice") ?? "";
-    const supplierId   = params.get("supplierId") ?? "";
-
-    if (swapId && productId && ownerId) {
-      setReplaceInfo({ swapId, productId, productLabel, ownerId, ownerName, serialNumber });
-      setBUnits([{ ...makeUnit(), productId, ownerId, swapEventId: swapId, unitPrice }]);
-      if (supplierId) setBSupplier(supplierId);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [replaceInfo] = useState<ReplaceInfo | null>(() => {
+    const swapId = params.get("replaceSwapId");
+    const productId = params.get("productId");
+    const ownerId = params.get("ownerId");
+    if (!swapId || !productId || !ownerId) return null;
+    return {
+      swapId,
+      productId,
+      productLabel: params.get("productLabel") ?? "",
+      ownerId,
+      ownerName: params.get("ownerName") ?? "",
+      serialNumber: params.get("serialNumber") ?? "",
+    };
+  });
 
   const [owners,      setOwners]      = useState<Owner[]>([]);
   const [suppliers,   setSuppliers]   = useState<Counterparty[]>([]);
@@ -641,15 +823,41 @@ export default function TransactionForm() {
   }, []);
 
   // ── Beli Stok ──────────────────────────────────────────────────────────────
-  const [bSupplier, setBSupplier] = useState("");
+  const [bSupplier, setBSupplier] = useState(() => params.get("supplierId") ?? "");
   const [bDate,     setBDate]     = useState(TODAY);
   const [bNotes,    setBNotes]    = useState("");
-  const [bUnits,    setBUnits]    = useState<PurchUnit[]>(() => [makeUnit()]);
+  const [bUnits,    setBUnits]    = useState<PurchUnit[]>(() => {
+    const swapId = params.get("replaceSwapId");
+    const productId = params.get("productId");
+    const ownerId = params.get("ownerId");
+    const unitPrice = params.get("unitPrice") ?? "";
+    if (swapId && productId && ownerId) {
+      return [{ ...makeUnit(), productId, ownerId, swapEventId: swapId, unitPrice }];
+    }
+    return [makeUnit()];
+  });
   const [bLoading,  setBLoading]  = useState(false);
   const [bError,    setBError]    = useState("");
 
   function updateUnit(key: number, patch: Partial<PurchUnit>) {
     setBUnits(u => u.map(x => x._key === key ? { ...x, ...patch } : x));
+  }
+
+  function duplicateBeliUnit(source: PurchUnit) {
+    const clone: PurchUnit = {
+      ...source,
+      _key: nextKey(),
+      serialNumber: "",
+      certCode: "",
+      swapEventId: "",
+    };
+    setBUnits(prev => {
+      const idx = prev.findIndex(x => x._key === source._key);
+      if (idx === -1) return [...prev, clone];
+      const next = [...prev];
+      next.splice(idx + 1, 0, clone);
+      return next;
+    });
   }
 
   async function submitBeli(e: { preventDefault(): void }) {
@@ -689,247 +897,299 @@ export default function TransactionForm() {
     setBError(j.error ?? "Gagal menyimpan");
   }
 
-  // ── Konsinyasi ─────────────────────────────────────────────────────────────
-  const [kBuyer,   setKBuyer]   = useState("");
-  const [kSupp,    setKSupp]    = useState("");
-  const [kProduct, setKProduct] = useState("");
-  const [kDate,    setKDate]    = useState(TODAY);
-  const [kNotes,   setKNotes]   = useState("");
-  const [kSerial,  setKSerial]  = useState("");
-  const [kCert,    setKCert]    = useState("");
-  const [kYear,    setKYear]    = useState("");
-  const [kCogs,    setKCogs]    = useState("");
-  const [kSell,    setKSell]    = useState("");
-  const [kLoading, setKLoading] = useState(false);
-  const [kError,   setKError]   = useState("");
+  // ── Unified Sales Order (Stok + Konsinyasi + Swap) ─────────────────────────
+  const [oBuyer,       setOBuyer]       = useState("");
+  const [oDate,        setODate]        = useState(TODAY);
+  const [oNotes,       setONotes]       = useState("");
+  const [oLines,       setOLines]       = useState<OrderLine[]>([]);
+  const [oLoading,     setOLoading]     = useState(false);
+  const [oError,       setOError]       = useState("");
+  const [oPartialWarn, setOPartialWarn] = useState("");
 
-  async function submitKonsinyasi(e: { preventDefault(): void }) {
-    e.preventDefault();
-    setKError("");
-    if (!kSupp)           { setKError("Supplier konsinyasi wajib dipilih"); return; }
-    if (!kProduct)        { setKError("Produk wajib dipilih"); return; }
-    if (!kSerial.trim())  { setKError("Nomor serial wajib diisi"); return; }
-    if (!kCert.trim())    { setKError("Cert code wajib diisi"); return; }
-    if (!kCogs || !kSell) { setKError("Harga beli dan harga jual wajib diisi"); return; }
-    setKLoading(true);
-    const res = await fetch("/api/sales/transactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        buyerId:      kBuyer || undefined,
-        transactedAt: kDate,
-        notes:        kNotes || undefined,
-        lines: [{
-          fulfillmentMode: "consignment",
-          sellPrice: parseFloat(kSell),
-          consignment: {
-            supplierId:            kSupp,
-            productId:             kProduct  || undefined,
-            serialNumber:          kSerial   || undefined,
-            certCode:              kCert     || undefined,
-            mintYear:              kYear     ? parseInt(kYear) : undefined,
-            supplierPurchasePrice: parseFloat(kCogs),
-          },
-        }],
-      }),
+  // Unit IDs already reserved inside this order (either own_stock or swap)
+  const usedUnitIds = new Set(
+    oLines
+      .filter((l): l is OrderOwnStockLine | OrderSwapLine => l.mode === "own_stock" || l.mode === "swap")
+      .map(l => l.unitId)
+      .filter(Boolean)
+  );
+
+  function addOwnStockLine() {
+    setOLines(prev => [...prev, makeOwnStockLine()]);
+  }
+
+  function addConsignmentLine() {
+    setOLines(prev => {
+      const lastCons = [...prev].reverse().find((l): l is OrderConsignmentLine => l.mode === "consignment");
+      return [...prev, makeConsignmentLine(lastCons?.supplierId ?? "")];
     });
-    setKLoading(false);
-    if (res.ok) { router.push("/admin/sales"); return; }
-    const j = await res.json();
-    setKError(j.error ?? "Gagal menyimpan");
   }
 
-  // ── Swap ───────────────────────────────────────────────────────────────────
-  const [swBuyer,   setSwBuyer]   = useState("");
-  const [swSupp,    setSwSupp]    = useState("");
-  const [swDate,    setSwDate]    = useState(TODAY);
-  const [swNotes,   setSwNotes]   = useState("");
-  const [swUnitId,  setSwUnitId]  = useState("");
-  const [swSearch,  setSwSearch]  = useState("");
-  const [swSell,    setSwSell]    = useState("");
-  const [swCost,    setSwCost]    = useState("");
-  const [swLoading, setSwLoading] = useState(false);
-  const [swError,   setSwError]   = useState("");
-  const [swSuccess, setSwSuccess] = useState(false);
-
-  // Replacement unit (opsional, catat sekarang)
-  const [swRecordNow,    setSwRecordNow]    = useState(false);
-  const [swRepSupp,      setSwRepSupp]      = useState("");
-  const [swRepProduct,   setSwRepProduct]   = useState("");
-  const [swRepOwner,     setSwRepOwner]     = useState("");
-  const [swRepSerial,    setSwRepSerial]    = useState("");
-  const [swRepCert,      setSwRepCert]      = useState("");
-  const [swRepYear,      setSwRepYear]      = useState("");
-  const [swRepPrice,     setSwRepPrice]     = useState("");
-
-  // ── Jual Stok ──────────────────────────────────────────────────────────────
-  const [jBuyer,   setJBuyer]   = useState("");
-  const [jDate,    setJDate]    = useState(TODAY);
-  const [jNotes,   setJNotes]   = useState("");
-  const [jSearch,  setJSearch]  = useState("");
-  const [jLines,   setJLines]   = useState<{ unitId: string; sell: string }[]>([]);
-  const [jLoading, setJLoading] = useState(false);
-  const [jError,   setJError]   = useState("");
-
-  const jSelectedIds = new Set(jLines.map(l => l.unitId));
-  const jFiltered = avail.filter(u => {
-    if (jSelectedIds.has(u.id)) return false;
-    if (!jSearch.trim()) return true;
-    const q = jSearch.toLowerCase();
-    return (
-      u.serialNumber?.toLowerCase().includes(q) ||
-      u.product.brand?.toLowerCase().includes(q) ||
-      u.certCode?.toLowerCase().includes(q) ||
-      String(u.product.weightGram).includes(q) ||
-      u.owner?.name.toLowerCase().includes(q)
-    );
-  });
-
-  function jAddUnit(unitId: string) {
-    setJLines(prev => prev.find(l => l.unitId === unitId) ? prev : [...prev, { unitId, sell: "" }]);
-    setJSearch("");
-  }
-  function jRemoveUnit(unitId: string) { setJLines(prev => prev.filter(l => l.unitId !== unitId)); }
-  function jSetSell(unitId: string, sell: string) {
-    setJLines(prev => prev.map(l => l.unitId === unitId ? { ...l, sell } : l));
+  function addSwapLine() {
+    setOLines(prev => [...prev, makeSwapLine()]);
   }
 
-  async function submitJual(e: { preventDefault(): void }) {
-    e.preventDefault();
-    setJError("");
-    if (jLines.length === 0) { setJError("Pilih minimal satu unit untuk dijual"); return; }
-    if (jLines.some(l => !l.sell || isNaN(parseFloat(l.sell)))) {
-      setJError("Harga jual semua unit wajib diisi"); return;
-    }
-    setJLoading(true);
-    const res = await fetch("/api/sales/transactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        buyerId:      jBuyer || undefined,
-        transactedAt: jDate,
-        notes:        jNotes || undefined,
-        lines: jLines.map(l => ({
-          fulfillmentMode: "own_stock",
-          stockUnitId:     l.unitId,
-          sellPrice:       parseFloat(l.sell),
-        })),
-      }),
+  function duplicateConsignmentLine(source: OrderConsignmentLine) {
+    const clone: OrderConsignmentLine = {
+      ...source,
+      _key: nextKey(),
+      serialNumber: "",
+      certCode: "",
+    };
+    setOLines(prev => {
+      const idx = prev.findIndex(x => x._key === source._key);
+      if (idx === -1) return [...prev, clone];
+      const next = [...prev];
+      next.splice(idx + 1, 0, clone);
+      return next;
     });
-    setJLoading(false);
-    if (res.ok) { router.push("/admin/sales"); return; }
-    const j = await res.json();
-    setJError(j.error ?? "Gagal menyimpan");
   }
 
-  const swUnit = avail.find(u => u.id === swUnitId);
-  const swFiltered = swSearch
-    ? avail.filter(u => {
-        const q = swSearch.toLowerCase();
-        return (
-          u.serialNumber?.toLowerCase().includes(q) ||
-          u.product.brand?.toLowerCase().includes(q) ||
-          u.certCode?.toLowerCase().includes(q) ||
-          String(u.product.weightGram).includes(q)
+  function removeOrderLine(key: number) {
+    setOLines(prev => prev.filter(l => l._key !== key));
+  }
+
+  function updateOrderLine<T extends OrderLine>(key: number, patch: Partial<T>) {
+    const nextUnitId = (patch as Partial<OrderOwnStockLine | OrderSwapLine>).unitId;
+    setOLines(prev => {
+      if (nextUnitId) {
+        const alreadyUsed = prev.some(
+          l => l._key !== key && (l.mode === "own_stock" || l.mode === "swap") && l.unitId === nextUnitId
         );
-      })
-    : avail;
+        if (alreadyUsed) return prev;
+      }
+      return prev.map(l => (l._key === key ? { ...l, ...patch } : l));
+    });
+  }
 
-  async function submitSwap(e: { preventDefault(): void }) {
+  async function submitOrder(e: { preventDefault(): void }) {
     e.preventDefault();
-    setSwError("");
-    if (!swUnitId)         { setSwError("Pilih unit yang di-swap"); return; }
-    if (!swSell || !swCost){ setSwError("Harga jual dan biaya penggantian wajib diisi"); return; }
-    if (swRecordNow) {
-      if (!swRepSupp)              { setSwError("Supplier pengganti wajib dipilih"); return; }
-      if (!swRepProduct)           { setSwError("Produk pengganti wajib dipilih"); return; }
-      if (!swRepOwner)             { setSwError("Pemilik unit pengganti wajib dipilih"); return; }
-      if (!swRepSerial.trim())     { setSwError("Nomor serial unit pengganti wajib diisi"); return; }
-      if (!swRepPrice)             { setSwError("Harga beli unit pengganti wajib diisi"); return; }
+    setOError("");
+    setOPartialWarn("");
+
+    if (oLines.length === 0) {
+      setOError("Tambahkan minimal satu item (Stok, Konsinyasi, atau Swap) ke dalam order.");
+      return;
     }
 
-    setSwLoading(true);
+    const seenUnitIds = new Set<string>();
+    for (let i = 0; i < oLines.length; i++) {
+      const line = oLines[i];
+      const num = i + 1;
 
-    // Step 1: catat transaksi swap
+      if (line.mode === "own_stock") {
+        if (!line.unitId) { setOError(`Item #${num} (Stok): pilih unit`); return; }
+        if (seenUnitIds.has(line.unitId)) { setOError(`Item #${num}: unit stok dipilih lebih dari sekali`); return; }
+        seenUnitIds.add(line.unitId);
+        const sp = parseFloat(line.sellPrice);
+        if (!sp || sp <= 0) { setOError(`Item #${num} (Stok): harga jual wajib lebih dari 0`); return; }
+      }
+
+      if (line.mode === "consignment") {
+        if (!line.supplierId) { setOError(`Item #${num} (Konsinyasi): supplier wajib dipilih`); return; }
+        if (!line.productId)  { setOError(`Item #${num} (Konsinyasi): produk wajib dipilih`); return; }
+        if (!line.serialNumber.trim()) { setOError(`Item #${num} (Konsinyasi): nomor serial wajib diisi`); return; }
+        if (!line.certCode.trim())     { setOError(`Item #${num} (Konsinyasi): cert code wajib diisi`); return; }
+        const cogs = parseFloat(line.cogs);
+        const sp   = parseFloat(line.sellPrice);
+        if (!cogs || cogs <= 0) { setOError(`Item #${num} (Konsinyasi): harga beli supplier wajib lebih dari 0`); return; }
+        if (!sp   || sp   <= 0) { setOError(`Item #${num} (Konsinyasi): harga jual wajib lebih dari 0`); return; }
+      }
+
+      if (line.mode === "swap") {
+        if (!line.unitId) { setOError(`Item #${num} (Swap): pilih unit yang di-swap`); return; }
+        if (seenUnitIds.has(line.unitId)) { setOError(`Item #${num}: unit dipilih lebih dari sekali`); return; }
+        seenUnitIds.add(line.unitId);
+        const sp = parseFloat(line.sellPrice);
+        const rc = parseFloat(line.replacementCost);
+        if (!sp || sp <= 0) { setOError(`Item #${num} (Swap): harga jual wajib lebih dari 0`); return; }
+        if (!rc || rc <= 0) { setOError(`Item #${num} (Swap): estimasi biaya pengganti wajib lebih dari 0`); return; }
+
+        if (line.recordNow) {
+          if (!line.repSupplierId)        { setOError(`Item #${num} (Pengganti Swap): supplier pengganti wajib dipilih`); return; }
+          if (!line.repProductId)         { setOError(`Item #${num} (Pengganti Swap): produk pengganti wajib dipilih`); return; }
+          if (!line.repOwnerId)           { setOError(`Item #${num} (Pengganti Swap): pemilik unit pengganti wajib dipilih`); return; }
+          if (!line.repSerialNumber.trim()) { setOError(`Item #${num} (Pengganti Swap): nomor serial unit pengganti wajib diisi`); return; }
+          const rp = parseFloat(line.repUnitPrice);
+          if (!rp || rp <= 0) { setOError(`Item #${num} (Pengganti Swap): harga beli unit pengganti wajib lebih dari 0`); return; }
+        }
+      }
+    }
+
+    setOLoading(true);
+
+    const payloadLines = oLines.map((line) => {
+      if (line.mode === "own_stock") {
+        return {
+          fulfillmentMode: "own_stock" as const,
+          stockUnitId: line.unitId,
+          sellPrice: parseFloat(line.sellPrice),
+        };
+      }
+      if (line.mode === "consignment") {
+        return {
+          fulfillmentMode: "consignment" as const,
+          sellPrice: parseFloat(line.sellPrice),
+          consignment: {
+            supplierId: line.supplierId,
+            productId: line.productId || undefined,
+            serialNumber: line.serialNumber.trim() || undefined,
+            certCode: line.certCode.trim() || undefined,
+            mintYear: line.mintYear ? parseInt(line.mintYear) : undefined,
+            supplierPurchasePrice: parseFloat(line.cogs),
+          },
+        };
+      }
+      return {
+        fulfillmentMode: "swap" as const,
+        stockUnitId: line.unitId,
+        sellPrice: parseFloat(line.sellPrice),
+        swap: {
+          supplierId: line.supplierId || undefined,
+          replacementCost: parseFloat(line.replacementCost),
+        },
+      };
+    });
+
     const txRes = await fetch("/api/sales/transactions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        buyerId:      swBuyer || undefined,
-        transactedAt: swDate,
-        notes:        swNotes || undefined,
-        lines: [{
-          stockUnitId:     swUnitId,
-          fulfillmentMode: "swap",
-          sellPrice:       parseFloat(swSell),
-          swap: {
-            supplierId:      swSupp || undefined,
-            replacementCost: parseFloat(swCost),
-          },
-        }],
+        buyerId: oBuyer || undefined,
+        transactedAt: oDate,
+        notes: oNotes || undefined,
+        lines: payloadLines,
       }),
     });
 
     if (!txRes.ok) {
-      setSwLoading(false);
-      const j = await txRes.json();
-      setSwError(j.error ?? "Gagal menyimpan transaksi swap");
+      setOLoading(false);
+      const j = await txRes.json().catch(() => ({}));
+      setOError(j.error ?? "Gagal menyimpan transaksi");
       return;
     }
 
-    // Step 2 (opsional): catat unit pengganti sekarang
-    if (swRecordNow) {
-      const evRes = await fetch(`/api/stock/swap-events?open=true&originalUnitId=${swUnitId}`);
-      const events: { id: string }[] = await evRes.json();
-      const swapEventId = events[0]?.id;
+    // Handle optional immediate replacement POs for swap lines
+    const swapRecordNowLines = oLines.filter(
+      (l): l is OrderSwapLine => l.mode === "swap" && l.recordNow
+    );
 
-      if (!swapEventId) {
-        setSwLoading(false);
-        setSwError("Swap tercatat, tapi swap event ID tidak ditemukan. Catat unit pengganti manual di tab Beli Stok.");
+    if (swapRecordNowLines.length > 0) {
+      try {
+        const evRes = await fetch("/api/stock/swap-events?open=true");
+        const openEvents: { id: string; originalUnitId: string }[] = await evRes.json();
+
+        // Group replacement units by supplierId
+        const bySupplier = new Map<string, {
+          productId: string;
+          ownerId: string;
+          serialNumber?: string;
+          certCode?: string;
+          mintYear?: number;
+          unitPrice: number;
+          swapEventId: string;
+        }[]>();
+
+        for (const sw of swapRecordNowLines) {
+          const ev = openEvents.find(e => e.originalUnitId === sw.unitId);
+          if (!ev) {
+            setOLoading(false);
+            setOPartialWarn("Transaksi penjualan tersimpan, namun sebagian event swap tidak ditemukan. Silakan catat unit pengganti dari menu Outstanding Swaps.");
+            router.refresh();
+            return;
+          }
+          const list = bySupplier.get(sw.repSupplierId) ?? [];
+          list.push({
+            productId: sw.repProductId,
+            ownerId: sw.repOwnerId,
+            serialNumber: sw.repSerialNumber.trim() || undefined,
+            certCode: sw.repCertCode.trim() || undefined,
+            mintYear: sw.repMintYear ? parseInt(sw.repMintYear) : undefined,
+            unitPrice: parseFloat(sw.repUnitPrice),
+            swapEventId: ev.id,
+          });
+          bySupplier.set(sw.repSupplierId, list);
+        }
+
+        for (const [supplierId, units] of bySupplier.entries()) {
+          const totalAmount = units.reduce((s, u) => s + u.unitPrice, 0);
+          const poRes = await fetch("/api/stock/purchase-orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              supplierId,
+              purchasedAt: oDate,
+              totalAmount,
+              units,
+            }),
+          });
+          if (!poRes.ok) {
+            const j = await poRes.json().catch(() => ({}));
+            setOLoading(false);
+            setOPartialWarn(`Penjualan tersimpan, tetapi gagal mencatat unit pengganti swap: ${j.error ?? "error"}. Catat lewat menu Outstanding Swaps.`);
+            router.refresh();
+            return;
+          }
+        }
+      } catch {
+        setOLoading(false);
+        setOPartialWarn("Penjualan tersimpan, namun gagal mencatat unit pengganti swap. Catat lewat menu Outstanding Swaps.");
+        router.refresh();
         return;
       }
-
-      const poRes = await fetch("/api/stock/purchase-orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          supplierId:  swRepSupp,
-          totalAmount: parseFloat(swRepPrice),
-          units: [{
-            productId:    swRepProduct,
-            ownerId:      swRepOwner,
-            serialNumber: swRepSerial   || undefined,
-            certCode:     swRepCert     || undefined,
-            mintYear:     swRepYear     ? parseInt(swRepYear) : undefined,
-            unitPrice:    parseFloat(swRepPrice),
-            swapEventId,
-          }],
-        }),
-      });
-
-      setSwLoading(false);
-      if (!poRes.ok) {
-        const j = await poRes.json();
-        setSwError(`Swap tercatat, tapi gagal mencatat unit pengganti: ${j.error ?? "error"}. Catat manual di tab Beli Stok.`);
-        return;
-      }
-      router.refresh();
-      router.push("/admin/stock/units");
-      return;
     }
 
-    // Tidak catat pengganti sekarang → tampilkan reminder
-    setSwLoading(false);
-    setSwSuccess(true);
+    setOLoading(false);
+    router.refresh();
+    router.push("/admin/sales");
   }
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  // Compute order totals
+  const orderTotals = oLines.reduce(
+    (acc, line) => {
+      const sell = parseFloat(line.sellPrice) || 0;
+      let cogs = 0;
+      if (line.mode === "own_stock") {
+        const u = avail.find(x => x.id === line.unitId);
+        cogs = u?.referencePrice ?? 0;
+      } else if (line.mode === "consignment") {
+        cogs = parseFloat(line.cogs) || 0;
+      } else {
+        cogs = parseFloat(line.replacementCost) || 0;
+      }
+      acc.sell += sell;
+      acc.cogs += cogs;
+      acc.counts[line.mode] += 1;
+      return acc;
+    },
+    { sell: 0, cogs: 0, counts: { own_stock: 0, consignment: 0, swap: 0 } }
+  );
+  const orderMargin = orderTotals.sell - orderTotals.cogs;
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
   const tabStyle = (active: boolean): React.CSSProperties => ({
-    padding: "7px 20px", borderRadius: 8, fontSize: 13, cursor: "pointer",
+    padding: "8px 22px", borderRadius: 8, fontSize: 13, cursor: "pointer",
     fontFamily: "var(--font-dm-sans), sans-serif", transition: "all .2s",
-    border: active ? "1px solid rgba(201,168,76,.4)" : "1px solid rgba(255,255,255,.08)",
-    background: active ? "rgba(201,168,76,.12)" : "transparent",
+    border: active ? "1px solid rgba(201,168,76,.45)" : "1px solid rgba(255,255,255,.08)",
+    background: active ? "rgba(201,168,76,.14)" : "transparent",
     color: active ? "var(--gold)" : "#5A5045",
+    fontWeight: active ? 600 : 400,
+  });
+
+  const addItemBtnStyle = (color: string, bg: string, border: string): React.CSSProperties => ({
+    height: 36,
+    padding: "0 14px",
+    borderRadius: 8,
+    fontSize: 12,
+    fontWeight: 500,
+    cursor: "pointer",
+    border: `1px solid ${border}`,
+    background: bg,
+    color,
+    fontFamily: "var(--font-dm-sans), sans-serif",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
   });
 
   const prodLabel = (p: Product) =>
@@ -947,19 +1207,33 @@ export default function TransactionForm() {
     `${u.product.brand ?? "—"} ${u.product.weightGram}gr${u.serialNumber ? ` · ${u.serialNumber}` : ""}${u.owner ? ` · ${u.owner.name}` : ""}`;
 
   return (
-    <div style={{ maxWidth: 760 }}>
-      {/* Tabs */}
-      <div style={{ display: "flex", gap: 8, marginBottom: 28 }}>
-        <button style={tabStyle(tab === "beli")}       onClick={() => setTab("beli")}>Beli Stok</button>
-        <button style={tabStyle(tab === "jual")}       onClick={() => setTab("jual")}>Jual Stok</button>
-        <button style={tabStyle(tab === "konsinyasi")} onClick={() => setTab("konsinyasi")}>Konsinyasi</button>
-        <button style={tabStyle(tab === "swap")}       onClick={() => setTab("swap")}>Swap</button>
+    <div style={{ maxWidth: 820 }}>
+      {/* Primary Tabs */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 24, flexWrap: "wrap", alignItems: "center" }}>
+        <button
+          type="button"
+          style={tabStyle(activeTab === "beli")}
+          onClick={() => router.replace("/admin/transactions/new?tab=beli")}
+        >
+          Beli Stok
+        </button>
+        <button
+          type="button"
+          style={tabStyle(activeTab === "order")}
+          onClick={() => router.replace("/admin/transactions/new?tab=jual")}
+        >
+          Order Penjualan
+        </button>
+        {activeTab === "order" && (
+          <span style={{ fontSize: 12, color: "#5A5045", marginLeft: 4 }}>
+            1 transaksi bisa campur Stok, Konsinyasi &amp; Swap dalam 1 Invoice/Kwitansi
+          </span>
+        )}
       </div>
 
       {/* ── TAB: BELI STOK ────────────────────────────────────────────────── */}
-      {tab === "beli" && (
+      {activeTab === "beli" && (
         <form onSubmit={submitBeli} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {/* Replacement mode banner */}
           {replaceInfo && (
             <div style={{
               background: "rgba(201,168,76,.07)", border: "1px solid rgba(201,168,76,.25)",
@@ -982,6 +1256,7 @@ export default function TransactionForm() {
               </div>
             </div>
           )}
+
           <div style={S.card}>
             <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>Info Pembelian</p>
             <Grid cols={2}>
@@ -1002,22 +1277,37 @@ export default function TransactionForm() {
             </div>
           </div>
 
-          {/* Unit list */}
           {bUnits.map((u, i) => (
             <div key={u._key} style={{ ...S.card, position: "relative" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
                 <p style={{ fontSize: 12, color: "#5A5045", letterSpacing: 1, textTransform: "uppercase" }}>
                   Unit #{i + 1}
                 </p>
-                {bUnits.length > 1 && !replaceInfo && (
-                  <button type="button" onClick={() => setBUnits(u2 => u2.filter(x => x._key !== u._key))}
-                    style={{ fontSize: 18, color: "#EF5350", background: "none", border: "none", cursor: "pointer", lineHeight: 1 }}>
-                    ×
-                  </button>
-                )}
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  {!replaceInfo && (
+                    <button
+                      type="button"
+                      onClick={() => duplicateBeliUnit(u)}
+                      title="Salin produk, pemilik, tahun & harga untuk input serial baru"
+                      style={{
+                        fontSize: 11, color: "var(--gold)", background: "rgba(201,168,76,.08)",
+                        border: "1px solid rgba(201,168,76,.25)", borderRadius: 6,
+                        padding: "3px 10px", cursor: "pointer",
+                        fontFamily: "var(--font-dm-sans), sans-serif",
+                      }}
+                    >
+                      Duplikat
+                    </button>
+                  )}
+                  {bUnits.length > 1 && !replaceInfo && (
+                    <button type="button" onClick={() => setBUnits(u2 => u2.filter(x => x._key !== u._key))}
+                      style={{ fontSize: 18, color: "#EF5350", background: "none", border: "none", cursor: "pointer", lineHeight: 1 }}>
+                      ×
+                    </button>
+                  )}
+                </div>
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {/* Swap event linkage — hidden in replacement mode */}
                 {!replaceInfo && (
                   <>
                     <F
@@ -1044,7 +1334,6 @@ export default function TransactionForm() {
                 )}
                 <Grid cols={2}>
                   {replaceInfo ? (
-                    /* Locked product display in replacement mode */
                     <>
                       <F label="Produk">
                         <div style={{ ...S.inp, display: "flex", alignItems: "center", color: "var(--gold)", opacity: 0.8, cursor: "not-allowed" }}>
@@ -1058,7 +1347,6 @@ export default function TransactionForm() {
                       </F>
                     </>
                   ) : (
-                    /* Normal editable fields */
                     <>
                       <F label="Produk *" addon={
                         <QuickAddProduct
@@ -1125,392 +1413,443 @@ export default function TransactionForm() {
         </form>
       )}
 
-      {/* ── TAB: JUAL STOK ────────────────────────────────────────────────── */}
-      {tab === "jual" && (
-        <form onSubmit={submitJual} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {/* ── TAB: ORDER PENJUALAN (UNIFIED CART) ─────────────────────────────── */}
+      {activeTab === "order" && (
+        <form onSubmit={submitOrder} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {/* Header Order */}
           <div style={S.card}>
-            <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>Info Transaksi</p>
+            <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>
+              Info Order (1 Invoice &amp; 1 Kwitansi)
+            </p>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <Grid cols={2}>
-                <F label="Pembeli" addon={<QuickAdd type="counterparty" role="buyer" onCreated={(id, name) => { setBuyers(b => b.find(x => x.id === id) ? b : [...b, { id, name }]); setJBuyer(id); }} />}>
-                  <Sel value={jBuyer} onChange={setJBuyer}>
+                <F label="Pembeli" addon={<QuickAdd type="counterparty" role="buyer" onCreated={(id, name) => { setBuyers(b => b.find(x => x.id === id) ? b : [...b, { id, name }]); setOBuyer(id); }} />}>
+                  <Sel value={oBuyer} onChange={setOBuyer}>
                     <option value="">— Tanpa pembeli —</option>
                     {buyers.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                   </Sel>
                 </F>
                 <F label="Tanggal *">
-                  <Inp type="date" value={jDate} onChange={setJDate} />
+                  <Inp type="date" value={oDate} onChange={setODate} />
                 </F>
               </Grid>
               <F label="Catatan">
-                <Inp value={jNotes} onChange={setJNotes} placeholder="Opsional…" />
+                <Inp value={oNotes} onChange={setONotes} placeholder="Opsional…" />
               </F>
             </div>
           </div>
 
-          <div style={S.card}>
-            <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>Unit yang Dijual</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {/* Search & pick */}
-              <F label="Cari & Tambah Unit">
-                <Inp value={jSearch} onChange={setJSearch} placeholder="Cari serial, brand, gramasi, pemilik…" />
-              </F>
-              {jSearch.trim() && (
-                <div style={{ border: "1px solid rgba(255,255,255,.08)", borderRadius: 10, overflow: "hidden", marginTop: -4 }}>
-                  {jFiltered.length === 0 ? (
-                    <div style={{ padding: "12px 16px", fontSize: 13, color: "#5A5045" }}>Tidak ditemukan</div>
-                  ) : jFiltered.slice(0, 8).map((u, i) => (
-                    <div key={u.id}
-                      onMouseDown={e => { e.preventDefault(); jAddUnit(u.id); }}
-                      style={{
-                        padding: "11px 16px", cursor: "pointer",
-                        borderBottom: i < Math.min(jFiltered.length, 8) - 1 ? "1px solid rgba(255,255,255,.05)" : undefined,
-                        background: "rgba(255,255,255,.02)",
-                      }}
-                      onMouseEnter={e => (e.currentTarget.style.background = "rgba(255,255,255,.07)")}
-                      onMouseLeave={e => (e.currentTarget.style.background = "rgba(255,255,255,.02)")}
-                    >
-                      <div style={{ fontSize: 13, color: "#EDE8DE" }}>{unitLabel(u)}</div>
-                      {u.referencePrice != null && (
-                        <div style={{ fontSize: 12, color: "#5A5045", marginTop: 2 }}>Ref: {fmt(u.referencePrice)}</div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Selected lines */}
-              {jLines.length > 0 && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
-                  {jLines.map(line => {
-                    const u = avail.find(x => x.id === line.unitId);
-                    if (!u) return null;
-                    return (
-                      <div key={line.unitId} style={{
-                        display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10, alignItems: "center",
-                        background: "rgba(201,168,76,.04)", border: "1px solid rgba(201,168,76,.12)",
-                        borderRadius: 8, padding: "10px 14px",
-                      }}>
-                        <div>
-                          <div style={{ fontSize: 13, color: "#EDE8DE" }}>{unitLabel(u)}</div>
-                          {u.referencePrice != null && (
-                            <div style={{ fontSize: 11, color: "#5A5045", marginTop: 2 }}>Ref: {fmt(u.referencePrice)}</div>
-                          )}
-                        </div>
-                        <input
-                          type="number"
-                          min="0"
-                          placeholder="Harga jual (Rp)"
-                          value={line.sell}
-                          onChange={e => jSetSell(line.unitId, e.target.value)}
-                          style={{ ...S.inp, width: 160, height: 34, fontSize: 13 }}
-                        />
-                        <button type="button" onClick={() => jRemoveUnit(line.unitId)}
-                          style={{ background: "none", border: "none", color: "#5A5045", cursor: "pointer", fontSize: 18, lineHeight: 1, padding: "0 4px" }}>
-                          ×
-                        </button>
-                      </div>
-                    );
-                  })}
-                  {/* Total */}
-                  {jLines.length > 1 && (
-                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, fontSize: 13, color: "#5A5045", paddingRight: 4 }}>
-                      Total: <b style={{ color: "var(--gold)" }}>{fmt(jLines.reduce((s, l) => s + (parseFloat(l.sell) || 0), 0))}</b>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {jLines.length === 0 && !jSearch.trim() && (
-                <div style={{ fontSize: 13, color: "#3A342A", padding: "8px 0" }}>
-                  Ketik di kolom pencarian untuk memilih unit yang akan dijual.
-                </div>
-              )}
-            </div>
-          </div>
-
-          <ErrMsg msg={jError} />
-          <div><SaveBtn loading={jLoading} /></div>
-        </form>
-      )}
-
-      {/* ── TAB: KONSINYASI ───────────────────────────────────────────────── */}
-      {tab === "konsinyasi" && (
-        <form onSubmit={submitKonsinyasi} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div style={S.card}>
-            <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>Info Transaksi</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <Grid cols={2}>
-                <F label="Supplier Konsinyasi *" addon={<QuickAdd type="counterparty" role="supplier" onCreated={(id, name) => { setSuppliers(s => s.find(x => x.id === id) ? s : [...s, { id, name }]); setKSupp(id); }} />}>
-                  <Sel value={kSupp} onChange={setKSupp}>
-                    <option value="">— Pilih supplier —</option>
-                    {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </Sel>
-                </F>
-                <F label="Pembeli" addon={<QuickAdd type="counterparty" role="buyer" onCreated={(id, name) => { setBuyers(b => b.find(x => x.id === id) ? b : [...b, { id, name }]); setKBuyer(id); }} />}>
-                  <Sel value={kBuyer} onChange={setKBuyer}>
-                    <option value="">— Tanpa pembeli —</option>
-                    {buyers.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                  </Sel>
-                </F>
-              </Grid>
-              <Grid cols={2}>
-                <F label="Tanggal *">
-                  <Inp type="date" value={kDate} onChange={setKDate} />
-                </F>
-                <F label="Catatan">
-                  <Inp value={kNotes} onChange={setKNotes} placeholder="Opsional…" />
-                </F>
-              </Grid>
-            </div>
-          </div>
-
-          <div style={S.card}>
-            <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>Detail Unit</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <F label="Produk *" addon={
-                <QuickAddProduct
-                  onCreated={(p) => {
-                    setProducts(prev => prev.find(x => x.id === p.id) ? prev : [...prev, p]);
-                    setKProduct(p.id);
-                  }}
-                />
-              }>
-                <Sel value={kProduct} onChange={setKProduct}>
-                  <option value="">— Pilih produk —</option>
-                  {products.map(p => <option key={p.id} value={p.id}>{prodLabel(p)}</option>)}
-                </Sel>
-              </F>
-              <Grid cols={3}>
-                <F label="No. Serial *">
-                  <Inp value={kSerial} onChange={setKSerial} placeholder="cth. AG123456" />
-                </F>
-                <F label="Cert Code *">
-                  <Inp value={kCert} onChange={setKCert} placeholder="cth. C12345" />
-                </F>
-                <F label="Tahun Cetak">
-                  <Inp type="number" value={kYear} onChange={setKYear} placeholder="cth. 2024" />
-                </F>
-              </Grid>
-              <Grid cols={2}>
-                <F label="Harga Beli dari Supplier (Rp) *">
-                  <Inp type="number" value={kCogs} onChange={setKCogs} placeholder="0" />
-                </F>
-                <F label="Harga Jual (Rp) *">
-                  <Inp type="number" value={kSell} onChange={setKSell} placeholder="0" />
-                </F>
-              </Grid>
-              <MarginPreview sell={kSell} cogs={kCogs} />
-            </div>
-          </div>
-
-          <ErrMsg msg={kError} />
-          <div><SaveBtn loading={kLoading} /></div>
-        </form>
-      )}
-
-      {/* ── TAB: SWAP ─────────────────────────────────────────────────────── */}
-      {tab === "swap" && (
-        <form onSubmit={submitSwap} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div style={S.card}>
-            <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>Info Transaksi</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <Grid cols={2}>
-                <F label="Pembeli" addon={<QuickAdd type="counterparty" role="buyer" onCreated={(id, name) => { setBuyers(b => b.find(x => x.id === id) ? b : [...b, { id, name }]); setSwBuyer(id); }} />}>
-                  <Sel value={swBuyer} onChange={setSwBuyer}>
-                    <option value="">— Tanpa pembeli —</option>
-                    {buyers.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
-                  </Sel>
-                </F>
-                <F label="Tanggal *">
-                  <Inp type="date" value={swDate} onChange={setSwDate} />
-                </F>
-              </Grid>
-              <F label="Catatan">
-                <Inp value={swNotes} onChange={setSwNotes} placeholder="Opsional…" />
-              </F>
-            </div>
-          </div>
-
-          <div style={S.card}>
-            <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>Unit yang Di-swap (keluar dari stok)</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <F label="Pilih Unit *">
-                {swUnitId ? (
-                  /* Selected state */
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <div style={{ ...S.inp, flex: 1, display: "flex", alignItems: "center", color: "var(--gold)" }}>
-                      {unitLabel(swUnit!)}
-                    </div>
-                    <button type="button" onClick={() => { setSwUnitId(""); setSwSearch(""); }}
-                      style={{ flexShrink: 0, background: "none", border: "none", color: "#5A5045", cursor: "pointer", fontSize: 20, lineHeight: 1, padding: "0 4px" }}>
-                      ×
-                    </button>
-                  </div>
-                ) : (
-                  /* Search + dropdown state */
-                  <div style={{ position: "relative" }}>
-                    <input
-                      autoComplete="off"
-                      value={swSearch}
-                      onChange={e => setSwSearch(e.target.value)}
-                      placeholder="Ketik nomor serial, brand, gramasi…"
-                      style={S.inp}
-                    />
-                    {swSearch.trim() && (
-                      <div style={{
-                        position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, zIndex: 10,
-                        background: "#1E1A14", border: "1px solid rgba(255,255,255,.1)",
-                        borderRadius: 8, overflow: "hidden", maxHeight: 240, overflowY: "auto",
-                      }}>
-                        {swFiltered.length === 0 ? (
-                          <div style={{ padding: "12px 14px", fontSize: 13, color: "#5A5045" }}>Tidak ditemukan</div>
-                        ) : swFiltered.map((u, i) => (
-                          <div key={u.id}
-                            onMouseDown={e => { e.preventDefault(); setSwUnitId(u.id); setSwSearch(""); }}
-                            style={{
-                              padding: "10px 14px", cursor: "pointer", fontSize: 13,
-                              borderBottom: i < swFiltered.length - 1 ? "1px solid rgba(255,255,255,.05)" : undefined,
-                              background: "rgba(255,255,255,.02)",
-                            }}
-                            onMouseEnter={e => (e.currentTarget.style.background = "rgba(255,255,255,.07)")}
-                            onMouseLeave={e => (e.currentTarget.style.background = "rgba(255,255,255,.02)")}
-                          >
-                            <div style={{ color: "#EDE8DE" }}>{unitLabel(u)}</div>
-                            {u.referencePrice != null && (
-                              <div style={{ fontSize: 11, color: "#5A5045", marginTop: 2 }}>Ref: {fmt(u.referencePrice)}</div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </F>
-              {swUnit && (
-                <div style={{ background: "rgba(201,168,76,.06)", border: "1px solid rgba(201,168,76,.15)", borderRadius: 8, padding: "10px 14px", fontSize: 12, display: "flex", gap: 20, flexWrap: "wrap" }}>
-                  <span style={{ color: "#5A5045" }}>Ref Price: <b style={{ color: "var(--gold)" }}>{fmt(swUnit.referencePrice ?? 0)}</b></span>
-                  {swUnit.serialNumber && <span style={{ color: "#5A5045" }}>S/N: <b style={{ color: "#9A8E7E" }}>{swUnit.serialNumber}</b></span>}
-                  {swUnit.certCode    && <span style={{ color: "#5A5045" }}>Cert: <b style={{ color: "#9A8E7E" }}>{swUnit.certCode}</b></span>}
-                  {swUnit.mintYear    && <span style={{ color: "#5A5045" }}>Tahun: <b style={{ color: "#9A8E7E" }}>{swUnit.mintYear}</b></span>}
-                  <span style={{ color: "#5A5045" }}>Pemilik: <b style={{ color: "#9A8E7E" }}>{swUnit.owner.name}</b></span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div style={S.card}>
-            <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>Harga & Penggantian</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <Grid cols={2}>
-                <F label="Harga Jual ke Customer (Rp) *">
-                  <Inp type="number" value={swSell} onChange={setSwSell} placeholder="0" />
-                </F>
-                <F label="Estimasi Biaya Beli Pengganti dari Supplier (Rp) *">
-                  <Inp type="number" value={swCost} onChange={setSwCost} placeholder="0" />
-                </F>
-              </Grid>
-              <F label="Supplier Penggantian" addon={<QuickAdd type="counterparty" role="supplier" onCreated={(id, name) => { setSuppliers(s => s.find(x => x.id === id) ? s : [...s, { id, name }]); setSwSupp(id); }} />}>
-                <Sel value={swSupp} onChange={setSwSupp}>
-                  <option value="">— Opsional —</option>
-                  {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </Sel>
-              </F>
-              <MarginPreview sell={swSell} cogs={swCost} />
-            </div>
-          </div>
-
-          {/* Checkbox: catat pengganti sekarang */}
-          <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", padding: "4px 0" }}>
-            <input
-              type="checkbox"
-              checked={swRecordNow}
-              onChange={e => setSwRecordNow(e.target.checked)}
-              style={{ width: 15, height: 15, accentColor: "var(--gold)", cursor: "pointer" }}
-            />
-            <span style={{ fontSize: 13, color: "#9A8E7E" }}>
-              Catat unit pengganti sekarang (sudah tersedia dari supplier)
-            </span>
-          </label>
-
-          {/* Form unit pengganti */}
-          {swRecordNow && (
-            <div style={S.card}>
-              <p style={{ fontSize: 12, color: "#5A5045", marginBottom: 16, letterSpacing: 1, textTransform: "uppercase" }}>Unit Pengganti dari Supplier</p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                <Grid cols={2}>
-                  <F label="Supplier *" addon={<QuickAdd type="counterparty" role="supplier" onCreated={(id, name) => { setSuppliers(s => s.find(x => x.id === id) ? s : [...s, { id, name }]); setSwRepSupp(id); }} />}>
-                    <Sel value={swRepSupp} onChange={setSwRepSupp}>
-                      <option value="">— Pilih supplier —</option>
-                      {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </Sel>
-                  </F>
-                  <F label="Pemilik *" addon={<QuickAdd type="owner" onCreated={(id, name) => { setOwners(o => o.find(x => x.id === id) ? o : [...o, { id, name }]); setSwRepOwner(id); }} />}>
-                    <Sel value={swRepOwner} onChange={setSwRepOwner}>
-                      <option value="">— Pilih pemilik —</option>
-                      {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                    </Sel>
-                  </F>
-                </Grid>
-                <F label="Produk *">
-                  <Sel value={swRepProduct} onChange={setSwRepProduct}>
-                    <option value="">— Pilih produk —</option>
-                    {products.map(p => <option key={p.id} value={p.id}>{prodLabel(p)}</option>)}
-                  </Sel>
-                </F>
-                <Grid cols={3}>
-                  <F label="No. Serial *">
-                    <Inp value={swRepSerial} onChange={setSwRepSerial} placeholder="cth. AG123456" />
-                  </F>
-                  <F label="Cert Code">
-                    <Inp value={swRepCert} onChange={setSwRepCert} placeholder="Opsional" />
-                  </F>
-                  <F label="Tahun Cetak">
-                    <Inp type="number" value={swRepYear} onChange={setSwRepYear} placeholder="cth. 2024" />
-                  </F>
-                </Grid>
-                <F label="Harga Beli dari Supplier (Rp) *">
-                  <Inp type="number" value={swRepPrice} onChange={setSwRepPrice} placeholder="0" />
-                </F>
-                <p style={{ fontSize: 12, color: "#4A3E2E", fontStyle: "italic" }}>
-                  Ref price unit pengganti diwarisi otomatis dari unit yang di-swap.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Success state */}
-          {swSuccess ? (
-            <div style={{ background: "rgba(76,175,80,.07)", border: "1px solid rgba(76,175,80,.25)", borderRadius: 10, padding: "18px 20px" }}>
-              <p style={{ fontSize: 14, color: "#4CAF50", marginBottom: 6 }}>✓ Transaksi swap berhasil dicatat</p>
-              <p style={{ fontSize: 13, color: "#7A6E5F", marginBottom: 14 }}>
-                Unit pengganti belum dicatat — pastikan dicatat sebelum unit hilang dari tracking.
+          {/* Order Lines */}
+          {oLines.length === 0 ? (
+            <div style={{
+              ...S.card, textAlign: "center", padding: "32px 20px",
+              borderStyle: "dashed", borderColor: "rgba(255,255,255,.1)",
+            }}>
+              <p style={{ fontSize: 13, color: "#7A6E5F", marginBottom: 16 }}>
+                Belum ada item di order ini. Pilih jenis item yang ingin ditambahkan:
               </p>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <a href="/admin/transactions/outstanding-swaps" style={{
-                  height: 36, padding: "0 18px", display: "inline-flex", alignItems: "center",
-                  borderRadius: 8, fontSize: 13, textDecoration: "none",
-                  border: "1px solid rgba(201,168,76,.4)", background: "rgba(201,168,76,.12)", color: "var(--gold)",
-                }}>
-                  Lihat Outstanding Swaps →
-                </a>
-                <button type="button"
-                  onClick={() => { setSwSuccess(false); setSwUnitId(""); setSwSearch(""); setSwSell(""); setSwCost(""); setSwBuyer(""); setSwSupp(""); setSwNotes(""); }}
-                  style={{
-                    height: 36, padding: "0 18px", borderRadius: 8, fontSize: 13, cursor: "pointer",
-                    border: "1px solid rgba(255,255,255,.1)", background: "transparent", color: "#7A6E5F",
-                    fontFamily: "var(--font-dm-sans), sans-serif",
-                  }}>
-                  Catat Transaksi Baru
+              <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={addOwnStockLine}
+                  style={addItemBtnStyle("#C9A84C", "rgba(201,168,76,.12)", "rgba(201,168,76,.35)")}
+                >
+                  + Dari Stok
+                </button>
+                <button
+                  type="button"
+                  onClick={addConsignmentLine}
+                  style={addItemBtnStyle("#64B5F6", "rgba(100,181,246,.12)", "rgba(100,181,246,.35)")}
+                >
+                  + Konsinyasi
+                </button>
+                <button
+                  type="button"
+                  onClick={addSwapLine}
+                  style={addItemBtnStyle("#CE93D8", "rgba(206,147,216,.12)", "rgba(206,147,216,.35)")}
+                >
+                  + Swap
                 </button>
               </div>
             </div>
           ) : (
-            <>
-              <ErrMsg msg={swError} />
-              <div><SaveBtn loading={swLoading} /></div>
-            </>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {oLines.map((line, idx) => {
+                const badge = MODE_BADGE[line.mode];
+
+                if (line.mode === "own_stock") {
+                  const u = avail.find(x => x.id === line.unitId);
+
+                  return (
+                    <div key={line._key} style={{ ...S.card, borderColor: "rgba(201,168,76,.2)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 11, color: "#5A5045", fontFamily: "monospace" }}>#{idx + 1}</span>
+                          <span style={{
+                            fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 4,
+                            color: badge.color, background: badge.bg, border: `1px solid ${badge.border}`,
+                          }}>
+                            {badge.label}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeOrderLine(line._key)}
+                          style={{ background: "none", border: "none", color: "#EF5350", cursor: "pointer", fontSize: 18, lineHeight: 1, padding: "0 4px" }}
+                        >
+                          ×
+                        </button>
+                      </div>
+
+                      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                        <StockUnitCombobox
+                          label="Unit Stok *"
+                          unitId={line.unitId}
+                          search={line.search}
+                          avail={avail}
+                          usedUnitIds={usedUnitIds}
+                          unitLabel={unitLabel}
+                          onSelect={id => updateOrderLine<OrderOwnStockLine>(line._key, { unitId: id, search: "" })}
+                          onClear={() => updateOrderLine<OrderOwnStockLine>(line._key, { unitId: "", search: "" })}
+                          onSearchChange={val => updateOrderLine<OrderOwnStockLine>(line._key, { search: val })}
+                        />
+
+                        <F label="Harga Jual (Rp) *">
+                          <Inp
+                            type="number"
+                            value={line.sellPrice}
+                            onChange={v => updateOrderLine<OrderOwnStockLine>(line._key, { sellPrice: v })}
+                            placeholder="0"
+                          />
+                        </F>
+
+                        {u && (
+                          <MarginPreview
+                            sell={line.sellPrice}
+                            cogs={String(u.referencePrice ?? 0)}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (line.mode === "consignment") {
+                  return (
+                    <div key={line._key} style={{ ...S.card, borderColor: "rgba(100,181,246,.2)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 11, color: "#5A5045", fontFamily: "monospace" }}>#{idx + 1}</span>
+                          <span style={{
+                            fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 4,
+                            color: badge.color, background: badge.bg, border: `1px solid ${badge.border}`,
+                          }}>
+                            {badge.label}
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          <button
+                            type="button"
+                            onClick={() => duplicateConsignmentLine(line)}
+                            title="Salin supplier, produk, tahun & harga untuk input serial baru"
+                            style={{
+                              fontSize: 11, color: "#64B5F6", background: "rgba(100,181,246,.08)",
+                              border: "1px solid rgba(100,181,246,.25)", borderRadius: 6,
+                              padding: "3px 10px", cursor: "pointer",
+                              fontFamily: "var(--font-dm-sans), sans-serif",
+                            }}
+                          >
+                            Duplikat
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeOrderLine(line._key)}
+                            style={{ background: "none", border: "none", color: "#EF5350", cursor: "pointer", fontSize: 18, lineHeight: 1, padding: "0 4px" }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+
+                      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                        <Grid cols={2}>
+                          <F label="Supplier Konsinyasi *" addon={
+                            <QuickAdd type="counterparty" role="supplier" onCreated={(id, name) => {
+                              setSuppliers(s => s.find(x => x.id === id) ? s : [...s, { id, name }]);
+                              updateOrderLine<OrderConsignmentLine>(line._key, { supplierId: id });
+                            }} />
+                          }>
+                            <Sel value={line.supplierId} onChange={v => updateOrderLine<OrderConsignmentLine>(line._key, { supplierId: v })}>
+                              <option value="">— Pilih supplier —</option>
+                              {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                            </Sel>
+                          </F>
+
+                          <F label="Produk *" addon={
+                            <QuickAddProduct onCreated={(p) => {
+                              setProducts(prev => prev.find(x => x.id === p.id) ? prev : [...prev, p]);
+                              updateOrderLine<OrderConsignmentLine>(line._key, { productId: p.id });
+                            }} />
+                          }>
+                            <Sel value={line.productId} onChange={v => updateOrderLine<OrderConsignmentLine>(line._key, { productId: v })}>
+                              <option value="">— Pilih produk —</option>
+                              {products.map(p => <option key={p.id} value={p.id}>{prodLabel(p)}</option>)}
+                            </Sel>
+                          </F>
+                        </Grid>
+
+                        <Grid cols={3}>
+                          <F label="No. Serial *">
+                            <Inp value={line.serialNumber} onChange={v => updateOrderLine<OrderConsignmentLine>(line._key, { serialNumber: v })} placeholder="cth. AG123456" />
+                          </F>
+                          <F label="Cert Code *">
+                            <Inp value={line.certCode} onChange={v => updateOrderLine<OrderConsignmentLine>(line._key, { certCode: v })} placeholder="cth. C12345" />
+                          </F>
+                          <F label="Tahun Cetak">
+                            <Inp type="number" value={line.mintYear} onChange={v => updateOrderLine<OrderConsignmentLine>(line._key, { mintYear: v })} placeholder="cth. 2024" />
+                          </F>
+                        </Grid>
+
+                        <Grid cols={2}>
+                          <F label="Harga Beli dari Supplier (Rp) *">
+                            <Inp type="number" value={line.cogs} onChange={v => updateOrderLine<OrderConsignmentLine>(line._key, { cogs: v })} placeholder="0" />
+                          </F>
+                          <F label="Harga Jual (Rp) *">
+                            <Inp type="number" value={line.sellPrice} onChange={v => updateOrderLine<OrderConsignmentLine>(line._key, { sellPrice: v })} placeholder="0" />
+                          </F>
+                        </Grid>
+                        <MarginPreview sell={line.sellPrice} cogs={line.cogs} />
+                      </div>
+                    </div>
+                  );
+                }
+
+                // Swap line
+                return (
+                  <div key={line._key} style={{ ...S.card, borderColor: "rgba(206,147,216,.2)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: 11, color: "#5A5045", fontFamily: "monospace" }}>#{idx + 1}</span>
+                        <span style={{
+                          fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 4,
+                          color: badge.color, background: badge.bg, border: `1px solid ${badge.border}`,
+                        }}>
+                          {badge.label}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeOrderLine(line._key)}
+                        style={{ background: "none", border: "none", color: "#EF5350", cursor: "pointer", fontSize: 18, lineHeight: 1, padding: "0 4px" }}
+                      >
+                        ×
+                      </button>
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                      <StockUnitCombobox
+                        label="Unit yang Di-swap (keluar dari stok) *"
+                        unitId={line.unitId}
+                        search={line.search}
+                        avail={avail}
+                        usedUnitIds={usedUnitIds}
+                        unitLabel={unitLabel}
+                        onSelect={id => updateOrderLine<OrderSwapLine>(line._key, { unitId: id, search: "" })}
+                        onClear={() => updateOrderLine<OrderSwapLine>(line._key, { unitId: "", search: "" })}
+                        onSearchChange={val => updateOrderLine<OrderSwapLine>(line._key, { search: val })}
+                      />
+
+                      <Grid cols={2}>
+                        <F label="Harga Jual ke Customer (Rp) *">
+                          <Inp type="number" value={line.sellPrice} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { sellPrice: v })} placeholder="0" />
+                        </F>
+                        <F label="Estimasi Biaya Pengganti (Rp) *">
+                          <Inp type="number" value={line.replacementCost} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { replacementCost: v })} placeholder="0" />
+                        </F>
+                      </Grid>
+
+                      <F label="Supplier Penggantian (opsional)" addon={
+                        <QuickAdd type="counterparty" role="supplier" onCreated={(id, name) => {
+                          setSuppliers(s => s.find(x => x.id === id) ? s : [...s, { id, name }]);
+                          updateOrderLine<OrderSwapLine>(line._key, { supplierId: id });
+                        }} />
+                      }>
+                        <Sel value={line.supplierId} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { supplierId: v })}>
+                          <option value="">— Opsional —</option>
+                          {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        </Sel>
+                      </F>
+
+                      <MarginPreview sell={line.sellPrice} cogs={line.replacementCost} />
+
+                      <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", padding: "4px 0" }}>
+                        <input
+                          type="checkbox"
+                          checked={line.recordNow}
+                          onChange={e => updateOrderLine<OrderSwapLine>(line._key, { recordNow: e.target.checked })}
+                          style={{ width: 15, height: 15, accentColor: "var(--gold)", cursor: "pointer" }}
+                        />
+                        <span style={{ fontSize: 12, color: "#9A8E7E" }}>
+                          Catat unit pengganti sekarang (sudah tersedia dari supplier)
+                        </span>
+                      </label>
+
+                      {line.recordNow && (
+                        <div style={{
+                          background: "rgba(255,255,255,.02)", border: "1px solid rgba(255,255,255,.08)",
+                          borderRadius: 10, padding: 14, display: "flex", flexDirection: "column", gap: 12,
+                        }}>
+                          <p style={{ fontSize: 11, color: "#5A5045", letterSpacing: 1, textTransform: "uppercase" }}>
+                            Unit Pengganti dari Supplier
+                          </p>
+                          <Grid cols={2}>
+                            <F label="Supplier *" addon={
+                              <QuickAdd type="counterparty" role="supplier" onCreated={(id, name) => {
+                                setSuppliers(s => s.find(x => x.id === id) ? s : [...s, { id, name }]);
+                                updateOrderLine<OrderSwapLine>(line._key, { repSupplierId: id });
+                              }} />
+                            }>
+                              <Sel value={line.repSupplierId} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { repSupplierId: v })}>
+                                <option value="">— Pilih supplier —</option>
+                                {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                              </Sel>
+                            </F>
+                            <F label="Pemilik *" addon={
+                              <QuickAdd type="owner" onCreated={(id, name) => {
+                                setOwners(o => o.find(x => x.id === id) ? o : [...o, { id, name }]);
+                                updateOrderLine<OrderSwapLine>(line._key, { repOwnerId: id });
+                              }} />
+                            }>
+                              <Sel value={line.repOwnerId} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { repOwnerId: v })}>
+                                <option value="">— Pilih pemilik —</option>
+                                {owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                              </Sel>
+                            </F>
+                          </Grid>
+                          <F label="Produk *">
+                            <Sel value={line.repProductId} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { repProductId: v })}>
+                              <option value="">— Pilih produk —</option>
+                              {products.map(p => <option key={p.id} value={p.id}>{prodLabel(p)}</option>)}
+                            </Sel>
+                          </F>
+                          <Grid cols={3}>
+                            <F label="No. Serial *">
+                              <Inp value={line.repSerialNumber} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { repSerialNumber: v })} placeholder="cth. AG123456" />
+                            </F>
+                            <F label="Cert Code">
+                              <Inp value={line.repCertCode} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { repCertCode: v })} placeholder="Opsional" />
+                            </F>
+                            <F label="Tahun Cetak">
+                              <Inp type="number" value={line.repMintYear} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { repMintYear: v })} placeholder="cth. 2024" />
+                            </F>
+                          </Grid>
+                          <F label="Harga Beli dari Supplier (Rp) *">
+                            <Inp type="number" value={line.repUnitPrice} onChange={v => updateOrderLine<OrderSwapLine>(line._key, { repUnitPrice: v })} placeholder="0" />
+                          </F>
+                          <p style={{ fontSize: 11, color: "#7A6E5F", fontStyle: "italic" }}>
+                            Ref price unit pengganti diwarisi otomatis dari unit yang di-swap.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Add more items bar */}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", paddingTop: 2 }}>
+                <button
+                  type="button"
+                  onClick={addOwnStockLine}
+                  style={addItemBtnStyle("#C9A84C", "rgba(201,168,76,.1)", "rgba(201,168,76,.3)")}
+                >
+                  + Dari Stok
+                </button>
+                <button
+                  type="button"
+                  onClick={addConsignmentLine}
+                  style={addItemBtnStyle("#64B5F6", "rgba(100,181,246,.1)", "rgba(100,181,246,.3)")}
+                >
+                  + Konsinyasi
+                </button>
+                <button
+                  type="button"
+                  onClick={addSwapLine}
+                  style={addItemBtnStyle("#CE93D8", "rgba(206,147,216,.1)", "rgba(206,147,216,.3)")}
+                >
+                  + Swap
+                </button>
+              </div>
+            </div>
           )}
+
+          {/* Order Summary */}
+          <div style={{
+            background: "rgba(201,168,76,.05)",
+            border: "1px solid rgba(201,168,76,.22)",
+            borderRadius: 12,
+            padding: "16px 20px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 12,
+          }}>
+            <div style={{ fontSize: 12, color: "#9A8E7E" }}>
+              <b style={{ color: "#EDE8DE" }}>{oLines.length} item</b>
+              {oLines.length > 0 && (
+                <>
+                  {" ("}
+                  {[
+                    orderTotals.counts.own_stock > 0 ? `${orderTotals.counts.own_stock} Stok` : null,
+                    orderTotals.counts.consignment > 0 ? `${orderTotals.counts.consignment} Konsinyasi` : null,
+                    orderTotals.counts.swap > 0 ? `${orderTotals.counts.swap} Swap` : null,
+                  ].filter(Boolean).join(" · ")}
+                  {")"}
+                </>
+              )}
+            </div>
+            <div style={{ display: "flex", gap: 20, flexWrap: "wrap", fontSize: 13 }}>
+              <span style={{ color: "#7A6E5F" }}>
+                Total Jual: <b style={{ color: "var(--gold)" }}>{fmt(orderTotals.sell)}</b>
+              </span>
+              <span style={{ color: "#7A6E5F" }}>
+                Total COGS: <b style={{ color: "#EDE8DE" }}>{fmt(orderTotals.cogs)}</b>
+              </span>
+              <span style={{ color: "#7A6E5F" }}>
+                Margin:{" "}
+                <b style={{ color: orderMargin >= 0 ? "#4CAF50" : "#EF5350" }}>
+                  {orderMargin > 0 ? "+" : ""}{fmt(orderMargin)}
+                </b>
+              </span>
+            </div>
+          </div>
+
+          {oPartialWarn && (
+            <div style={{
+              background: "rgba(255,193,7,.08)", border: "1px solid rgba(255,193,7,.3)",
+              borderRadius: 10, padding: "12px 16px", fontSize: 13, color: "#FFC107",
+            }}>
+              <div style={{ marginBottom: 8 }}>{oPartialWarn}</div>
+              <div style={{ display: "flex", gap: 12 }}>
+                <a href="/admin/sales" style={{ color: "var(--gold)", textDecoration: "none", fontSize: 12 }}>
+                  Lihat Daftar Penjualan →
+                </a>
+                <a href="/admin/transactions/outstanding-swaps" style={{ color: "#CE93D8", textDecoration: "none", fontSize: 12 }}>
+                  Buka Outstanding Swaps →
+                </a>
+              </div>
+            </div>
+          )}
+
+          <ErrMsg msg={oError} />
+          <div>
+            <SaveBtn
+              loading={oLoading}
+              disabled={oLines.length === 0}
+              label={oLines.length > 1 ? `Simpan Order (${oLines.length} Item)` : "Simpan Transaksi"}
+            />
+          </div>
         </form>
       )}
 
